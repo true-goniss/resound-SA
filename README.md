@@ -38,6 +38,7 @@ Use the mouse wheel or RadioWheel [press tab] to switch between the radio statio
 
 
 ## Screenshots
+![image](https://github.com/user-attachments/assets/2989bd7a-407b-4ae6-b7e5-6887634fa694)
 ![image](https://github.com/user-attachments/assets/f8cf2fc4-3bc2-4c8e-a2f0-008d21ae82df)
 ![image](https://github.com/user-attachments/assets/585c6094-8f0b-43ed-876c-ee5eeefb8132)
 ![image](https://github.com/user-attachments/assets/6ca5b639-9693-4ad2-990d-40394633d09d)
