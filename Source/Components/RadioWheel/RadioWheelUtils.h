@@ -70,8 +70,9 @@ int GetSelectedSectorCircular(
 	// Calculate the angle step for each sector
 	float angleStep = 360.0f / numIcons;
 
-	// Determine the selected sector based on the current angle
-	selectedIndex = static_cast<int>(currentMouseAngle / angleStep);
+	// items stand from the bottom CCW, Radio Off being item 0 at i * angleStep;
+	// sectors are centered on their icons, so pointing at an icon selects it
+	selectedIndex = static_cast<int>(NormalizeAngle(currentMouseAngle + angleStep * 0.5f) / angleStep);
 
 	lastMouseAngle = currentMouseAngle;
 

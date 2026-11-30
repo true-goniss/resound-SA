@@ -2,6 +2,7 @@
 #include <map>
 #include <bass.h>
 #include <string>
+#include "ResoundAudioEngine.h"
 
 static class InterfaceSounds
 {
@@ -19,6 +20,10 @@ public:
     static inline const std::string radioInterfaceSoundsPath = "resound\\sounds\\radiosystem\\";
 
     static HSTREAM Play(const std::string& path, const std::string& soundName, bool looped, bool playIfAlreadyPlaying) {
+
+        // a sound can play before anything created the BASS device (clean install without music)
+        ResoundAudioEngine::InitBASS();
+
         auto it = BASS_Streams.find(soundName);
         bool exists = (it != BASS_Streams.end());
 

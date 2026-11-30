@@ -38,7 +38,6 @@ static class RadioSystem
 
         Initialised = true;
 
-        MusicTracksNames_SA::Init();
         AudioResourceManager::Init();
 
         testPlayer = new SoundPlayer("resound\\radio\\Non Stop Pop\\", false);
@@ -116,7 +115,12 @@ static class RadioSystem
 
     static void InitializeRadioStations() {
 
-        fs::path directoryPath = "resound\\radio";
+        fs::path directoryPath = Utils::GetCurrentDirectory() + "\\resound\\radio";
+
+        if (!fs::exists(directoryPath) || !fs::is_directory(directoryPath)) {
+            InitializeRadioStationsTail();
+            return;
+        }
 
         for (const auto& entry : fs::directory_iterator(directoryPath)) {
 
@@ -148,6 +152,11 @@ static class RadioSystem
             }
         }
 
+        InitializeRadioStationsTail();
+    }
+
+    static void InitializeRadioStationsTail() {
+
         RadioIcons::Initialize(SA_Radio_Stations, Custom_Radio_Stations);
 
         std::unique_ptr<IRadioWheelItemFactory> factory;
@@ -176,18 +185,14 @@ static class RadioSystem
 
         InterfaceSounds::Play(InterfaceSounds::radioInterfaceSoundsPath + "retuneloop.mp3", "retuneloop", true, false);
         InterfaceSounds::Play(InterfaceSounds::radioInterfaceSoundsPath + "radioselect.mp3", "radioselect", false, true);
-
-        RadioInfoVisual::SetInfo(
-            item.name,
-            item.artist,
-            item.title,
-            item.name,
-            true
-        );
     };
 
     static void RadioWheelSelectionSelected(const RadioWheelItem& item) {
         InterfaceSounds::Stop("retuneloop");
+
+        // a mouse wheel retune applies a second late; the station picked in the wheel replaces it
+        STATE = "none";
+
         RetuneRadio(item.stationId);
     };
 
@@ -262,7 +267,19 @@ static class RadioSystem
         }
     }
 
+    // The top label of a stock station, with the song on the air if it is known already
+    static void ShowStockStationLabel(int stationId) {
+
+        const std::pair<std::string, std::string>& onAir = SA_Radio_Current_ArtistTracks[stationId];
+        const std::string& station = SA_Radio_Stations[stationId - 1];
+
+        if (CanRetuneRadioStation(FindPlayerPed(), FindPlayerVehicle(-1, false)))
+            RadioInfoVisual::ShowHudLabel(station, onAir.first, onAir.second, station, false);
+    }
+
     static inline void Event_SA_RetuneRadio() {
+
+        RefreshOnAirTrack();
 
         CVehicle* foundVehicle = FindPlayerVehicle(-1, false);
         CPed* playa = FindPlayerPed();
@@ -376,11 +393,51 @@ static class RadioSystem
             }
         }
 
+        // entering a vehicle already shows the name through StartRetuneRadio; twice restarts the fade
         if (!currentRadioIsCustom && isReenteredVehicle && SA_radio_active && CanRetuneRadioStation(playa, foundVehicle)) {
             isReenteredVehicle = false;
-            RadioInfoVisual::ShowWithAnimation(SA_Radio_Stations[CurrentRadioId - 1], "", "", SA_Radio_Stations[CurrentRadioId - 1], false);
+
+            if (!RadioInfoVisual::IsHudLabelShowing(SA_Radio_Stations[CurrentRadioId - 1]))
+                ShowStockStationLabel(CurrentRadioId);
         }
     };
+
+    // Track info is shown for the station that is on the air only
+    static void ForgetOnAirTrack() {
+
+        if (CurrentRadioId >= 0 && CurrentRadioId < (int)SA_Radio_Current_ArtistTracks.size()) {
+            SA_Radio_Current_ArtistTracks[CurrentRadioId] = std::make_pair("", "");
+        }
+
+        radioWheel->SetOnAirTrack(-1, "", "");
+    }
+
+    // the track is known only once the station starts; a label shown at the retune fills in here
+    static void RefreshOnAirTrack() {
+
+        // custom stations, Radio Off and User Tracks have no stock track ids
+        if (CurrentRadioId < 1 || CurrentRadioId > 11) return;
+
+        // lookup gated on the engine reporting this very station: at a retune CurrentRadioId
+        // switches at once, but the old station keeps streaming for a moment
+        const bool stationIsOnAir = AudioEngine.GetCurrentRadioStationID() == CurrentRadioId;
+
+        std::string artist, title;
+        if (stationIsOnAir) {
+            MusicTracksNames_SA::GetStationSongByTrackId(CurrentRadioId, AEAudioHardware.GetActiveTrackID(), artist, title);
+        }
+
+        std::pair<std::string, std::string>& onAir = SA_Radio_Current_ArtistTracks[CurrentRadioId];
+
+        if (onAir.first == artist && onAir.second == title) return;
+
+        onAir = { artist, title };
+
+        radioWheel->SetOnAirTrack(CurrentRadioId, artist, title);
+
+        // refresh the label if it is showing this station right now
+        RadioInfoVisual::SetTrackInfo(SA_Radio_Stations[CurrentRadioId - 1], artist, title);
+    }
 
     static void MuteSA_Radio() {
         //AudioEngine.RetuneRadio(13);
@@ -397,6 +454,8 @@ static class RadioSystem
 
     static void RetuneRadio(int stationId) {
 
+        ForgetOnAirTrack();
+
         MuteSA_Radio();
         MuteCustomStations();
 
@@ -410,10 +469,10 @@ static class RadioSystem
             return;
         }
 
-        if (stationId <= 12) { 
+        if (stationId <= 12) {
             AERadioTrackManager.StartRadio(stationId,
-                AERadioTrackManager.m_Settings.m_nBassSet,
-                LOWORD(AERadioTrackManager.m_Settings.m_fBassGain), 0);
+                AERadioTrackManager.m_ActiveSettings.BassSetting,
+                LOWORD(AERadioTrackManager.m_ActiveSettings.BassFactor), 0);
             AudioEngine.RetuneRadio(stationId);
         }
         else {
@@ -449,16 +508,12 @@ static class RadioSystem
             int indexCustom = id - 14;
             std::pair artist_title = Custom_Radio_Stations[indexCustom]->TryGetArtistTitle();
 
-            if(canShowInfo) RadioInfoVisual::ShowWithAnimation(Custom_Radio_Stations[indexCustom]->name, artist_title.first, artist_title.second, Custom_Radio_Stations[indexCustom]->name, true);
+            if(canShowInfo) RadioInfoVisual::ShowHudLabel(Custom_Radio_Stations[indexCustom]->name, artist_title.first, artist_title.second, Custom_Radio_Stations[indexCustom]->name, true);
         }
         else {
 
-            int index = id - 1;
-
-            const std::string artist = SA_Radio_Current_ArtistTracks[id].first;
-            const std::string track = SA_Radio_Current_ArtistTracks[id].second;
-
-            if(canShowInfo) RadioInfoVisual::ShowWithAnimation(SA_Radio_Stations[index], artist, track, SA_Radio_Stations[index], false);
+            // the station starts a second from now; reading the track here would catch the previous one
+            ShowStockStationLabel(id);
         }
 
         STATE = "retuneRadio";

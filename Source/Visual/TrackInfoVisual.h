@@ -22,6 +22,8 @@ static class TrackInfoVisual
 			cassetteIcon->m_pTexture = Textures::LoadPNGTexture("cassette_icon", "icon");
 		}
 
+		if (!cassetteIcon->m_pTexture) return;
+
 		CRect rect(SCREEN_COORD_CENTER_LEFT(x1), SCREEN_COORD(y1),
 			SCREEN_COORD_CENTER_LEFT(x2), SCREEN_COORD(y2));
 
@@ -41,6 +43,8 @@ static class TrackInfoVisual
 			cassetteIconRoller = new CSprite2d();
 			cassetteIconRoller->m_pTexture = Textures::LoadPNGTexture("cassette_icon", "icon_roller");
 		}
+
+		if (!cassetteIconRoller->m_pTexture) return;
 
 		float x = centerX - targetWidth * 0.5f;
 		float y = centerY - targetHeight * 0.5f;
@@ -125,7 +129,13 @@ public:
 	}
 
 	static void Delete() {
-		cassetteIcon->Delete();
-		cassetteIconRoller->Delete();
+		if (cassetteIcon) {
+			cassetteIcon->Delete();
+			cassetteIcon = nullptr;
+		}
+		if (cassetteIconRoller) {
+			cassetteIconRoller->Delete();
+			cassetteIconRoller = nullptr;
+		}
 	}
 };

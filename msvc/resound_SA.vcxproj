@@ -1,0 +1,105 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="16.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="GTASA Release|Win32">
+      <Configuration>GTASA Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{E4A7C1B2-5D93-4F86-8B0C-2D1E9F6A3C58}</ProjectGuid>
+    <IgnoreWarnCompileDuplicatedFilename>true</IgnoreWarnCompileDuplicatedFilename>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>resound_SA</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0.28000.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='GTASA Release|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <CharacterSet>MultiByte</CharacterSet>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='GTASA Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='GTASA Release|Win32'">
+    <!-- GTA_SA_DIR set => auto-deploy to the game scripts folder, else build into repo bin\ -->
+    <OutDir Condition="'$(GTA_SA_DIR)'!=''">$(GTA_SA_DIR)\scripts\</OutDir>
+    <OutDir Condition="'$(GTA_SA_DIR)'==''">$(ProjectDir)..\bin\</OutDir>
+    <IntDir>$(ProjectDir).obj\GTASA\Release\</IntDir>
+    <TargetName>resound_SA.SA</TargetName>
+    <TargetExt>.asi</TargetExt>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='GTASA Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>false</SDLCheck>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\Source;$(PLUGIN_SDK_DIR)\plugin_sa;$(PLUGIN_SDK_DIR)\plugin_sa\game_sa;$(PLUGIN_SDK_DIR)\plugin_sa\game_sa\enums;$(PLUGIN_SDK_DIR)\plugin_sa\game_sa\rw;$(PLUGIN_SDK_DIR)\safetyhook;$(PLUGIN_SDK_DIR)\shared;$(PLUGIN_SDK_DIR)\shared\game;$(PLUGIN_SDK_DIR)\shared\dxsdk;$(PLUGIN_SDK_DIR)\shared\bass;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_NDEBUG;_CRT_SECURE_NO_WARNINGS;_CRT_NON_CONFORMING_SWPRINTFS;_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING;GTASA;GTAGAME_NAME="San Andreas";GTAGAME_ABBR="SA";GTAGAME_ABBRLOW="sa";GTAGAME_PROTAGONISTNAME="CJ";GTAGAME_CITYNAME="San Andreas";_LA_SUPPORT;_DX9_SDK_INSTALLED;PLUGIN_SGV_10US;RW;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalOptions>/Zc:threadSafeInit- %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>No</GenerateDebugInformation>
+      <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+      <AdditionalLibraryDirectories>$(PLUGIN_SDK_DIR)\output\lib\;$(PLUGIN_SDK_DIR)\shared\bass\;$(PLUGIN_SDK_DIR)\shared\dxsdk\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>plugin.lib;bass.lib;d3d9.lib;d3dx9.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <SubSystem>Windows</SubSystem>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\Source\resound_SA.cpp" />
+    <ClCompile Include="..\Source\Settings\INIReader.cpp" />
+    <ClCompile Include="..\Source\Settings\ini.c" />
+    <ClCompile Include="..\Source\Utils\Compatibility.cpp" />
+    <ClCompile Include="..\Source\Utils\ShapeHelper.cpp" />
+    <ClCompile Include="..\Source\Utils\pragmascope\pragmascope_client.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\Source\CassettePlayer.h" />
+    <ClInclude Include="..\Source\RadioSystem.h" />
+    <ClInclude Include="..\Source\Settings\INIReader.h" />
+    <ClInclude Include="..\Source\Settings\ini.h" />
+    <ClInclude Include="..\Source\Settings\Settings.h" />
+    <ClInclude Include="..\Source\Settings\SettingsRadioStation.h" />
+    <ClInclude Include="..\Source\Sound\AudioResourceManager.h" />
+    <ClInclude Include="..\Source\Sound\AudioSelector.h" />
+    <ClInclude Include="..\Source\Sound\Events\Events.h" />
+    <ClInclude Include="..\Source\Sound\InterfaceSounds.h" />
+    <ClInclude Include="..\Source\Sound\ResoundAudioEngine.h" />
+    <ClInclude Include="..\Source\Sound\SoundPlayer.h" />
+    <ClInclude Include="..\Source\Sound\SoundStreamFuncs.h" />
+    <ClInclude Include="..\Source\Utils\Compatibility.h" />
+    <ClInclude Include="..\Source\Utils\DebuggingFuncs.h" />
+    <ClInclude Include="..\Source\Utils\GamePausedWatcher.h" />
+    <ClInclude Include="..\Source\Utils\HudController.h" />
+    <ClInclude Include="..\Source\Utils\Keys.h" />
+    <ClInclude Include="..\Source\Utils\Mouse.h" />
+    <ClInclude Include="..\Source\Utils\ShapeHelper.h" />
+    <ClInclude Include="..\Source\Utils\TimeDistorter.h" />
+    <ClInclude Include="..\Source\Utils\Timer.h" />
+    <ClInclude Include="..\Source\Utils\Utils.h" />
+    <ClInclude Include="..\Source\Utils\pragmascope\pragmascope_client.h" />
+    <ClInclude Include="..\Source\Visual\Fonts\DXFont.h" />
+    <ClInclude Include="..\Source\Visual\Fonts\Fonts.h" />
+    <ClInclude Include="..\Source\Visual\RadioIcons.h" />
+    <ClInclude Include="..\Source\Visual\RadioInfoVisual.h" />
+    <ClInclude Include="..\Source\Visual\TrackInfoVisual.h" />
+    <ClInclude Include="..\Source\Visual\Textures\Textures.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

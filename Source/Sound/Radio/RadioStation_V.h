@@ -494,7 +494,6 @@ BTStatus ActionExecutor::Tick(RadioStation_V* a) {
                 if (!player) return;
                 player->playTrackBASS(p, true);
                 player->setTrackPositionMs(elapsed);
-                // Важно: устанавливаем начальную громкость
                 player->setVolume(a->bb.currentVolume * a->basicVolume);
                 });
         }

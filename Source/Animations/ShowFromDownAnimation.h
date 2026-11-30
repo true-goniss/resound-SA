@@ -23,7 +23,7 @@ public:
 	}
 
 	float GetValue(int showTime) {
-		float timePerc = Utils::getElapsedTimePercentage(showTime, animationTime);
+		float timePerc = Utils::getGameElapsedTimePercentage(showTime, animationTime);
 
 		if (timePerc == 100) isAnimationNow = false;
 

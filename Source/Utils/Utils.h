@@ -14,6 +14,11 @@
 #include <string>
 #include <algorithm>
 
+// the codebase uses unqualified min/max everywhere; with the current plugin-sdk
+// the windows.h min/max macros are not in scope, so map them to std instead
+using std::min;
+using std::max;
+
 namespace fs = std::filesystem;
 
 static class Utils
@@ -84,17 +89,10 @@ static class Utils
 
     /*  -----------------------------  math --------------------------------- */
 
+    // real time, not the game clock: the game clock stretches under slow motion and
+    // would stretch the animations stamped with it
     static float getElapsedTimePercentage(float amountOfTimeMs, float initialTime) {
-        int currentTime = CurrentGameTimeNonClipped();
-        int elapsedTime = currentTime - initialTime;
-
-        float percentage = static_cast<float>(elapsedTime) / static_cast<float>(amountOfTimeMs) * 100.0f;
-
-        return normalisePercent(percentage);
-    }
-
-    static float getElapsedTimerTimePercentage(Timer<CurrentTime> tmr, float amountOfTimeMs, float initialTime) {
-        int currentTime = tmr.GetTime();
+        int currentTime = CurrentTime();
         int elapsedTime = currentTime - initialTime;
 
         float percentage = static_cast<float>(elapsedTime) / static_cast<float>(amountOfTimeMs) * 100.0f;
@@ -105,6 +103,16 @@ static class Utils
     static int getElapsedTimeMs(float initialTime) {
         int currentTime = CurrentTime();
         return currentTime - initialTime;
+    }
+
+    // game clock: stretches under slow motion; interface fades use the real clock above
+    static float getGameElapsedTimePercentage(float amountOfTimeMs, float initialTime) {
+        int currentTime = CurrentGameTimeNonClipped();
+        int elapsedTime = currentTime - initialTime;
+
+        float percentage = static_cast<float>(elapsedTime) / static_cast<float>(amountOfTimeMs) * 100.0f;
+
+        return normalisePercent(percentage);
     }
 
     static bool timePassedEnough(unsigned int lastKeyPressedTime, unsigned int timeThreshold) {
@@ -250,6 +258,8 @@ static class Utils
 
         std::map<int, std::string> filesMap;
 
+        if (!directoryExists(folderPath)) return filesMap;
+
         for (const auto& entry : fs::directory_iterator(folderPath)) {
             std::string filename = entry.path().filename().string();
 
@@ -290,8 +300,14 @@ static class Utils
 
     static bool DirectoryCheckRelative(std::string path) {
         path = ensureTrailingSlash(GetCurrentDirectory()) + ensureTrailingSlash(path);
-        
+
         return fs::is_directory(path);
+    }
+
+    // creates the directory (and parents) relative to the game exe folder; never throws
+    static void EnsureDirectoryExistsRelative(const std::string& path) {
+        std::error_code ec;
+        fs::create_directories(GetCurrentDirectory() + "\\" + path, ec);
     }
 
     static std::string getRandomFileFromPath(const std::string& path) {
@@ -366,7 +382,8 @@ static class Utils
     static std::string tryFindRandomFolderName(const std::string& directoryPath) {
         std::vector<std::string> folderNames;
 
-        
+        if (!directoryExists(directoryPath)) return "";
+
         for (const auto& entry : fs::directory_iterator(directoryPath)) {
             if (entry.is_directory()) {
                 folderNames.push_back(entry.path().filename().string());
@@ -470,17 +487,17 @@ static class Utils
     static inline float nPrevCamVer = 0.0f;
 
     static inline void ResetCameraMovement() {
-        TheCamera.m_fMouseAccelHorzntl = nPrevCamHor;
+        TheCamera.m_fMouseAccelHorzntal = nPrevCamHor;
         TheCamera.m_fMouseAccelVertical = nPrevCamVer;
         nPrevCamHor = 0.0f;
         nPrevCamVer = 0.0f;
     }
 
     static inline void DisableCameraMovement() {
-        nPrevCamHor = TheCamera.m_fMouseAccelHorzntl;
+        nPrevCamHor = TheCamera.m_fMouseAccelHorzntal;
         nPrevCamVer = TheCamera.m_fMouseAccelVertical;
 
-        TheCamera.m_fMouseAccelHorzntl = 0.0f;
+        TheCamera.m_fMouseAccelHorzntal = 0.0f;
         TheCamera.m_fMouseAccelVertical = 0.0f;
     }
 };

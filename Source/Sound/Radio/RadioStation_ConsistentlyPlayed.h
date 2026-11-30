@@ -33,6 +33,8 @@ class RadioStation_ConsistentlyPlayed : public RadioStation
     // void Launch() override { }
 
     void Randomize() override {
+        if (parts.empty()) return;
+
         int maxPart = parts.rbegin()->first;
         int randomPart = Utils::getRandomInt(1, maxPart);
 
@@ -95,6 +97,10 @@ class RadioStation_ConsistentlyPlayed : public RadioStation
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
             if (forcePaused) {
+                continue;
+            }
+
+            if (parts.empty()) {
                 continue;
             }
 

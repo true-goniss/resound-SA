@@ -28,6 +28,8 @@ public:
 		CRect rect(SCREEN_COORD_RIGHT(coordRight_X1), SCREEN_COORD_BOTTOM(coordBottom_Y1),
 			SCREEN_COORD_RIGHT(coordRight_X2), SCREEN_COORD_BOTTOM(coordBottom_Y2));
 
+		if (!currentSprite->m_pTexture) return;
+
 		currentSprite->Draw(rect, CRGBA(255, 255, 255, 255));
 	}
 
@@ -36,6 +38,10 @@ public:
 	}
 
 	static void Delete() {
-		currentSprite->Delete();
+		if (currentSprite) {
+			currentSprite->Delete();
+			currentSprite = nullptr;
+			currentDrawnName = "";
+		}
 	}
 };

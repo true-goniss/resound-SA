@@ -40,6 +40,10 @@ public:
 			CSprite2d* sprite_round = new CSprite2d();
 			sprite_round->m_pTexture = Textures::LoadPNGTexture("radio_icons", (textureName + "_round").c_str());
 
+			// published asset packs ship only the square station icons;
+			// fall back to them so the wheel still renders without the round set
+			if (!sprite_round->m_pTexture) sprite_round->m_pTexture = sprite->m_pTexture;
+
 			icons[SA_Radio_Stations[i - 1]] = sprite;
 			icons_round[SA_Radio_Stations[i - 1]] = sprite_round;
 		}
@@ -60,9 +64,18 @@ public:
 
 			RwTexture* tex_round = Textures::LoadPNGCustomFolder(station->path.c_str(), "icon_round");
 
+			// same fallback as the stock icons: prefer round, else square, else dummy
 			if (tex_round != NULL) {
 				CSprite2d* sprite_round = new CSprite2d();
 				sprite_round->m_pTexture = tex_round;
+
+				icons_custom_radio_round[station->name] = sprite_round;
+
+				station->icon_round = sprite_round;
+			}
+			else if (tex != NULL) {
+				CSprite2d* sprite_round = new CSprite2d();
+				sprite_round->m_pTexture = tex;
 
 				icons_custom_radio_round[station->name] = sprite_round;
 

@@ -50,8 +50,11 @@ protected:
 
 		Mouse::CenterMousePosition();
 		ResoundAudioEngine::ActivateSlowMoMode(SlowMoType::AUD_SLOWMO_RADIOWHEEL);
-		
-		Update(SCREEN_COORD(Mouse::currentMousePosition.x), SCREEN_COORD(Mouse::currentMousePosition.y));
+
+		// mouse centered on the station that is on: only a move away from it counts as a change
+		state_.lastMouseAngle = NormalizeAngle(state_.selectedIndex * (360.0f / items_.size()));
+
+		Update(Mouse::currentMousePosition.x, Mouse::currentMousePosition.y);
 
 		CheckHudShown();
 	}
@@ -62,7 +65,7 @@ protected:
 
 	void HandleHiding() {
 
-		RadioInfoVisual::HideForcely();
+		RadioInfoVisual::CloseWheelLabel();
 		Utils::ResetCameraMovement();
 
 		ResoundAudioEngine::DeActivateSlowMoMode(SlowMoType::AUD_SLOWMO_RADIOWHEEL);
@@ -156,7 +159,9 @@ public:
 		Events::drawingEvent += [this ] {
 
 			Mouse::UpdateMousePosition();
-			Update(SCREEN_COORD(Mouse::currentMousePosition.x), SCREEN_COORD(Mouse::currentMousePosition.y));
+			// these are screen pixels: SCREEN_COORD would shift the mouse off the wheel
+			// on any resolution but 1080p
+			Update(Mouse::currentMousePosition.x, Mouse::currentMousePosition.y);
 			Render();
 			CheckTimeDistortion(state_);
 
@@ -165,6 +170,26 @@ public:
 
 	void GeometryUpdate() {
 		state_.needGeometryUpdate = true;
+	}
+
+	// Artist and title are shown for the station that is on the air only
+	void SetOnAirTrack(int stationId, const std::string& artist, const std::string& title) {
+
+		for (auto& item : items_) {
+			if (item.type != RadioWheelItem::Type::Standard) continue;
+
+			item.artist.clear();
+			item.title.clear();
+
+			if (item.stationId == stationId) {
+				item.artist = artist;
+				item.title = title;
+			}
+		}
+
+		if (state_.isShowing && !items_.empty() && items_[state_.selectedIndex].stationId == stationId) {
+			UpdateRadioInfo(items_[state_.selectedIndex]);
+		}
 	}
 
 	void SyncWithSystem(int currentId) {
@@ -261,12 +286,6 @@ public:
 
 		if (!state_.isShowing) return;
 
-		RadioInfoVisual::DrawRadioInfo(
-			Fonts::getFontArtist(), 
-			Fonts::getFontTrack(), 
-			true
-		);
-
 		const float centerX = RsGlobal.maximumWidth / 2;
 		const float centerY = RsGlobal.maximumHeight / 2;
 		const float radius = state_.geometry.radius;
@@ -308,7 +327,7 @@ public:
 			}
 
 			// Selector
-			if (isSelected && RadioIcons::radio_selector) {
+			if (isSelected && RadioIcons::radio_selector && RadioIcons::radio_selector->m_pTexture) {
 				const float selectorSize = iconSize + 10;
 				RadioIcons::radio_selector->Draw(
 					iconX - selectorSize / 2,
@@ -318,6 +337,12 @@ public:
 				);
 			}
 		}
+
+		// drawn after the icons so the label sits on top; position from the wheel geometry:
+		// a fixed offset lands on the icons of the compact wheel
+		const float labelMaxWidth = std::max(iconSize * 3.0f,
+			std::min(2.0f * (radius - iconSize), RsGlobal.maximumWidth * 0.6f));
+		RadioInfoVisual::DrawWheelLabel(Fonts::getFontArtist(), Fonts::getFontTrack(), centerX, centerY, radius, labelMaxWidth);
 	}
 
 
@@ -376,25 +401,16 @@ public:
 
 		void UpdateRadioInfo(const RadioWheelItem& wheelItem) {
 
-			auto& station = wheelItem.customStation;
-
-			if (station) {
-				RadioInfoVisual::SetInfo(
-					station->name,
-					station->TryGetArtistTitle().first,
-					station->TryGetArtistTitle().second,
-					station->name,
-					true
+			// a custom station names its own track; a stock one is kept fresh by SetOnAirTrack
+			if (wheelItem.customStation) {
+				RadioInfoVisual::SetWheelLabel(
+					wheelItem.customStation->name,
+					wheelItem.customStation->TryGetArtistTitle().first,
+					wheelItem.customStation->TryGetArtistTitle().second
 				);
 			}
 			else {
-				RadioInfoVisual::SetInfo(
-					wheelItem.name,
-					wheelItem.artist,
-					wheelItem.title,
-					wheelItem.name,
-					true
-				);
+				RadioInfoVisual::SetWheelLabel(wheelItem.name, wheelItem.artist, wheelItem.title);
 			}
 		}
 

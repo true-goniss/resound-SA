@@ -1,8 +1,17 @@
 packages.config
 *.vcxproj
+!msvc/resound_SA.vcxproj
 *.vcxproj.user
 *.vcxproj.filters
 trash.h
 
 .obj/
 .git/
+bin/
+msvc/.obj/
+
+# excerpts and the review page written by Tools/track names
+review/
+
+# Python bytecode caches
+__pycache__/

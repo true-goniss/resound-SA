@@ -6,6 +6,8 @@
 
 #include <plugin.h>
 #include <game_sa\CAudioEngine.h>
+#include <RenderWare.h>
+#include <bass.h>
 #include <algorithm> // std::clamp
 
 
@@ -74,7 +76,23 @@ public:
 		if (init) return;
 		init = true;
 
-		// void* targetAddress = (void*)0x4EF440;
+		// every BASS call fails silently without a device, and nobody notices without music
+		InitBASS();
+
+		// vanilla SA mutes the radio in slow motion via GetIsSlowMotionActive (0x561AD0);
+		// zeroing the immediate at 0x561AE4 makes it always answer "no" (byte checked first)
+		if (*(uint8_t*)0x561AE3 == 0xB0 && *(uint8_t*)0x561AE4 == 0x01 && *(uint8_t*)0x561AE5 == 0xC3) {
+			patch::Set<uint8_t>(0x561AE4, 0x00);
+		}
+	}
+
+	// safe to call anytime
+	static void InitBASS() {
+		if (BASS_GetDevice() != -1) return;   // a SoundPlayer may have initialized it already
+
+		if (!BASS_Init(-1, 44100, 0, RsGlobal.ps->window, nullptr)) {
+			// no output: the game runs fine without the sounds
+		}
 	}
 
 	static void ActivateSlowMoMode(SlowMoType type) {

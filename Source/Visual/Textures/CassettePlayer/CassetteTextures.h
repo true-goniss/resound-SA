@@ -112,11 +112,28 @@ static class CassetteTextures
 
 
     static void Delete() {
-        cassette_tape->Delete();
-        cassette_roller->Delete();
-        cassette->Delete();
-        rollerAxisSprite->Delete();
-        blicky->Delete();
+        // sprites are created lazily in Draw(), so they may still be null here
+        // (e.g. Rw shutdown before the cassette player was ever drawn)
+        if (cassette_tape) {
+            cassette_tape->Delete();
+            cassette_tape = nullptr;
+        }
+        if (cassette_roller) {
+            cassette_roller->Delete();
+            cassette_roller = nullptr;
+        }
+        if (cassette) {
+            cassette->Delete();
+            cassette = nullptr;
+        }
+        if (rollerAxisSprite) {
+            rollerAxisSprite->Delete();
+            rollerAxisSprite = nullptr;
+        }
+        if (blicky) {
+            blicky->Delete();
+            blicky = nullptr;
+        }
     }
 
     static void Draw(float percentPlayback, float playbackSpeed, bool isRewind, bool trackIsPlaying)
@@ -265,6 +282,8 @@ static class CassetteTextures
             rollerAxisSprite->m_pTexture = textures.LoadPNGTexture("cassette_player", "rolleraxis");
         }
 
+        if (!rollerAxisSprite->m_pTexture) return;
+
         float x = coordRight_X1 - diameter * 0.5f;
         float y = coordBottom_Y1 - diameter * 0.5f;
 
@@ -311,7 +330,7 @@ static class CassetteTextures
     static inline void DrawTapeTextured(float centerX, float centerY, float percentage) {
         float interpolatedDiameter = (maxDiameter * 2) + ((minDiameter * 2) - (maxDiameter * 2)) * (percentage / 100.0f);
 
-        if (cassette_tape) {
+        if (cassette_tape && cassette_tape->m_pTexture) {
             float x = centerX - interpolatedDiameter * 0.5f;
             float y = centerY - interpolatedDiameter * 0.5f;
             CRect rect(SCREEN_COORD_RIGHT(x), SCREEN_COORD_BOTTOM(y), SCREEN_COORD_RIGHT(x + interpolatedDiameter), SCREEN_COORD_BOTTOM(y + interpolatedDiameter));
@@ -326,7 +345,7 @@ static class CassetteTextures
         float angle2 = 90.0f;
         float opacity2 = 200;
 
-        if (blicky) {
+        if (blicky && blicky->m_pTexture) {
 
             // second glare properties based on the angle of the first glare
 

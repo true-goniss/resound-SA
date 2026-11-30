@@ -21,6 +21,8 @@ static class CassettePlayerTextures
 		CRect rect(SCREEN_COORD_RIGHT(coordRight_X1), SCREEN_COORD_BOTTOM(coordBottom_Y1),
 			SCREEN_COORD_RIGHT(coordRight_X2), SCREEN_COORD_BOTTOM(coordBottom_Y2));
 
+		if (!backgroundSprite->m_pTexture) return;
+
 		backgroundSprite->Draw(rect, CRGBA(255, 255, 255, 255));
 	}
 
@@ -35,11 +37,19 @@ static class CassettePlayerTextures
 		CRect rect(SCREEN_COORD_RIGHT(coordRight_X1), SCREEN_COORD_BOTTOM(coordBottom_Y1),
 			SCREEN_COORD_RIGHT(coordRight_X2), SCREEN_COORD_BOTTOM(coordBottom_Y2));
 
+		if (!frameSprite->m_pTexture) return;
+
 		frameSprite->Draw(rect, CRGBA(255, 255, 255, 255));
 	}
 
 	static void Delete() {
-		backgroundSprite->Delete();
-		frameSprite->Delete();
+		if (backgroundSprite) {
+			backgroundSprite->Delete();
+			backgroundSprite = nullptr;
+		}
+		if (frameSprite) {
+			frameSprite->Delete();
+			frameSprite = nullptr;
+		}
 	}
 };

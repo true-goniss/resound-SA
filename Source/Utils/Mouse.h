@@ -8,8 +8,8 @@ static class Mouse
 
     // og by _AG
     static CVector2D GetMouseInput(float mult) {
-        float x = CPad::GetPad(0)->NewMouseControllerState.X / (180.0f);
-        float y = CPad::GetPad(0)->NewMouseControllerState.Y / (180.0f);
+        float x = CPad::GetPad(0)->NewMouseControllerState.x / (180.0f);
+        float y = CPad::GetPad(0)->NewMouseControllerState.y / (180.0f);
 
         // Little hack
         x = std::clamp(x, -1.0f, 1.0f);

@@ -11,7 +11,7 @@
 #include <sstream>
 #include <functional>
 
-#include <game_sa/RenderWare.h>
+#include <RenderWare.h>
 #include "../Utils/Utils.h"
 #include "../Utils/pragmascope/pragmascope_client.h"
 #include "../Visual/TrackInfoVisual.h"

@@ -41,6 +41,11 @@ public:
             {
                 init = true;
 
+                // user content folders can't be distributed as empty dirs,
+                // so make sure the drag-n-drop workspace exists before any subsystem uses it
+                for (const char* folder : { "resound\\radio", "resound\\radio_adverts", "resound\\radio_news", "resound\\music" })
+                    Utils::EnsureDirectoryExistsRelative(folder);
+
                 CassettePlayer::Initialize();
                 ResoundAudioEngine::Initialize();
                 GamePausedWatcher::Initialize();

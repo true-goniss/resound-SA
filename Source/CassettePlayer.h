@@ -130,12 +130,11 @@ static class CassettePlayer
                 );
             }
             else if
-               (RadioInfoVisual::opacityAnimationText->isAnimationNow)
+               (RadioInfoVisual::IsHudLabelShowing())
             {
-                RadioInfoVisual::DrawRadioInfo(
+                RadioInfoVisual::DrawHudLabel(
                     Fonts::getFontArtist(), 
-                    Fonts::getFontTrack(), 
-                    false
+                    Fonts::getFontTrack()
                 );
             }
         };
