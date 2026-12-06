@@ -1,12 +1,20 @@
 """
-Write the mod's stock radio song table (MusicTracksNames_SA.h) from a reviewed track list.
+Write the mod's stock radio song table (MusicTracksNames_SA.h) from a reviewed track list,
+and the track duration table (MusicTrackLengths_SA.h) from a durations export.
 
-Usage: python -I make_track_table.py <track_names.txt> <output .h>
+Usage: python -I make_track_table.py <track_names.txt> <output .h> [<track_durations.csv> <lengths .h>]
 
 track_names.txt is the export of the review page: "PACK ID<TAB>Artist — Title[<TAB>(unconfirmed)]<TAB>Station".
 Track ids are record numbers of the game's audio bank; the station ranges below come from the bank
 layout (sa_audio.py) and are checked against the ids in the list.
+
+track_durations.csv is sa_audio.py's tracks.csv export: "pack,id,seconds,rate,bytes" for every
+bank record. The durations are exact - the ogg granule position the stream itself carries, the
+same number the audio engine reports as the track length (the engine's own live length is only
+reliable for songs; for DJ links and jingles it reads a segment, so the repair math uses this
+table instead).
 """
+import csv
 import sys
 
 OUT = 'MusicTracksNames_SA.h'
@@ -32,8 +40,8 @@ def cpp(text):
     return text.replace('\\', '\\\\').replace('"', '\\"')
 
 
-def main():
-    src, out = sys.argv[1], sys.argv[2]
+def parse_list(src):
+    """Read the review page export into pack -> [(id, artist, title)]."""
     songs = {}   # pack -> [(id, artist, title)]
     problems = []
     for n, line in enumerate(open(src, encoding='utf-8-sig').read().splitlines()[1:], 2):
@@ -47,12 +55,16 @@ def main():
             problems.append(f'line {n}: no "{SEPARATOR}" between artist and title: {parts[1]!r}')
             continue
         artist, title = parts[1].split(SEPARATOR, 1)
-        # normalize the export's typographic apostrophes: the game font is plain ASCII
+        # normalize the review export's typographic apostrophes: the mod's table and the
+        # game font stay plain ASCII
         artist, title = (s.replace('\u2019', "'") for s in (artist, title))
         songs.setdefault(pack, []).append((int(tid), artist.strip(), title.strip()))
     if problems:
         sys.exit('\n'.join(problems))
+    return songs
 
+
+def write_names(songs, out):
     used = set(songs)
     lines = [
         '#pragma once',
@@ -63,9 +75,12 @@ def main():
         '/*',
         '    by gon_iss (c) 2024 - 2026',
         '',
-        '    Track id = record number in the game\'s audio bank (TrakLkup.dat), as reported by the game.',
-        '    A bank starts with ids and jingles, then songs; DJ links lay over the previous song,',
-        '    so ids between two songs belong to the earlier one. Titles matched by ear.',
+        '    Songs of the stock radio stations. A track id is a record number of the game\'s audio bank',
+        '    (audio/CONFIG/TrakLkup.dat); it is the id the game reports for the track it is streaming.',
+        '',
+        '    A station bank starts with station ids and jingles, then go the songs. A DJ link is a separate',
+        '    track laid over the previous song\'s music, so every id between two songs belongs to the earlier',
+        '    song. Titles were matched to ids by listening to every track.',
         '*/',
         '',
         'struct SAStationTracks',
@@ -97,8 +112,11 @@ def main():
         '',
         'public:',
         '',
-        '    // station-scoped lookup: at a retune the engine already names the new station while',
-        '    // still streaming the old one, so another station\'s track must never match',
+        '    // Artist and title of the song a track id belongs to, looked up in the songs of one',
+        '    // station only. A track streamed by another station is never that station\'s song, even',
+        '    // for the moment at a retune when the audio engine already names the new station but',
+        '    // still streams the old one. False for other stations\' tracks, station ids and jingles',
+        '    // before the first song, unknown ids.',
         '    static bool GetStationSongByTrackId(int stationId, int trackId, std::string& artist, std::string& title) {',
         '',
         '        for (const SAStationTracks& station : Stations) {',
@@ -129,5 +147,82 @@ def main():
     print(f'{out}: {total} songs in {sum(1 for p in songs)} stations, {len(data)} bytes, cp1251, CRLF')
 
 
+def write_lengths(durations_csv, out):
+    """Emit MusicTrackLengths_SA.h: track id -> duration ms, for every id of every station pack."""
+    ms = {}
+    with open(durations_csv, newline='', encoding='utf-8') as f:
+        for row in csv.DictReader(f):
+            if row['seconds']:
+                ms[int(row['id'])] = round(float(row['seconds']) * 1000)
+
+    known = 0
+    lines = [
+        '#pragma once',
+        '',
+        '/*',
+        '    by gon_iss (c) 2024 - 2026',
+        '',
+        '    Track durations in ms by track id, from the game\'s own stream headers',
+        '    (sa_audio.py: the ogg granule position each stream carries). The audio',
+        '    engine reports the same number as a song\'s length; for DJ links, jingles',
+        '    and adverts it reads only a segment, so their true lengths live here.',
+        '    Indexed by track id; -1 where the bank carries no duration.',
+        '*/',
+        '',
+        'static class MusicTrackLengths_SA',
+        '{',
+        '    static inline int Lengths[1922] = {',
+    ]
+    # every pack of the bank in id order: the array is indexed by the track id the
+    # game itself reports, so no id range may be skipped or reordered
+    sections = [
+        ('AA (dispatch)', 0, 65), ('adverts', 66, 134), ('ambience', 135, 174), ('beats', 175, 184),
+    ] + [(name, first, last) for _, pack, name, first, last in STATIONS[:3]] \
+      + [('cutscene', 626, 766)] \
+      + [(name, first, last) for _, pack, name, first, last in STATIONS[3:]]
+    covered = 0
+    for name, first, last in sections:
+        assert first == covered, f'span {name} starts at {first}, array so far {covered}'
+        covered = last + 1
+        lines.append(f'        // {name} ({first}..{last})')
+        row = []
+        for tid in range(first, last + 1):
+            length = ms.get(tid, -1)
+            if length > 0:
+                known += 1
+            row.append(f'{length:>7}')
+            if len(row) == 8:
+                lines.append('        ' + ','.join(row) + ',')
+                row = []
+        if row:
+            lines.append('        ' + ','.join(row) + ',')
+    assert covered == 1922, covered
+    lines += [
+        '    };',
+        '',
+        'public:',
+        '',
+        '    // the track\'s true duration in ms, or -1 if the bank carries none',
+        '    static int GetTrackLengthMs(int trackId) {',
+        '        return (trackId >= 0 && trackId < 1922) ? Lengths[trackId] : -1;',
+        '    }',
+        '};',
+        '',
+    ]
+    data = '\r\n'.join(lines).encode('cp1251')
+    with open(out, 'wb') as f:
+        f.write(data)
+    print(f'{out}: {known} tracks with durations, {len(data)} bytes, cp1251, CRLF')
+
+
 if __name__ == '__main__':
-    main()
+    args = sys.argv[1:]
+    if len(args) == 4:
+        src, out, dur_csv, len_out = args
+    else:
+        src, out = args
+        dur_csv = len_out = None
+    songs = parse_list(src)
+    write_names(songs, out)
+    if dur_csv:
+        write_lengths(dur_csv, len_out)

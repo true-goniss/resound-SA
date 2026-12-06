@@ -124,12 +124,20 @@ public:
 		WheelType currentType = WheelType::Custom;
 	};
 
-	State state_;
+		State state_;
+
+		// when the wheel label was last recomputed for the sector being dwelled on
+		unsigned int lastLabelRefreshMs = 0;
 
 	using SelectionHandler = std::function<void(const RadioWheelItem& item)>;
 
+	// Artist and title for a stock station that is not on the air right now - what its
+	// saved broadcast has reached. May leave both strings empty.
+	using PreviewHandler = std::function<bool(int stationId, std::string& artist, std::string& title)>;
+
 	SelectionHandler OnSelectionChanged;
 	SelectionHandler OnSelectionSelected;
+	PreviewHandler StockStationPreview;
 
 	RadioStation* selectedStation = nullptr;
 
@@ -162,6 +170,19 @@ public:
 			// these are screen pixels: SCREEN_COORD would shift the mouse off the wheel
 			// on any resolution but 1080p
 			Update(Mouse::currentMousePosition.x, Mouse::currentMousePosition.y);
+
+			// A preview is a point-in-time answer: while the wheel dwells on one sector,
+			// the broadcast underneath keeps moving (a break rolls into the next song,
+			// the on-air track changes), so the label must be recomputed now and then -
+			// not only when the selection moves to another sector. Counted in real time,
+			// not the game's: the wheel slows the game clock to a tenth, and the broadcasts
+			// the labels name keep running at full speed underneath
+			if (state_.isShowing && !items_.empty()
+				&& CurrentTime() - lastLabelRefreshMs >= 400) {
+				lastLabelRefreshMs = CurrentTime();
+				UpdateRadioInfo(items_[state_.selectedIndex]);
+			}
+
 			Render();
 			CheckTimeDistortion(state_);
 
@@ -264,6 +285,12 @@ public:
 			TimeDistorter::SetTargetTimeDistort(TimeDistortion::Slowed);
 		}
 	}
+
+	// Whether the wheel is on screen right now. A retune must not move the
+	// selection while the player is browsing: the delayed wheel switch fires
+	// after the hand has already moved on, and SyncWithSystem would snap the
+	// selection back to the station it confirmed half a second ago.
+	bool IsShowing() const { return state_.isShowing; }
 
 	void Show(int CurrentRadioId) {
 		if (!state_.isShowing) {
@@ -401,7 +428,7 @@ public:
 
 		void UpdateRadioInfo(const RadioWheelItem& wheelItem) {
 
-			// a custom station names its own track; a stock one is kept fresh by SetOnAirTrack
+			// a custom station names its own track; a stock one is named by the preview
 			if (wheelItem.customStation) {
 				RadioInfoVisual::SetWheelLabel(
 					wheelItem.customStation->name,
@@ -410,7 +437,14 @@ public:
 				);
 			}
 			else {
-				RadioInfoVisual::SetWheelLabel(wheelItem.name, wheelItem.artist, wheelItem.title);
+				// always ask the preview: the item's stored text is the name from the station's
+				// last listen, the broadcast has moved on since. Also stays true while the wheel
+				// dwells on one sector and its break rolls into the next song
+				std::string artist, title;
+				if (StockStationPreview)
+					StockStationPreview(wheelItem.stationId, artist, title);
+
+				RadioInfoVisual::SetWheelLabel(wheelItem.name, artist, title);
 			}
 		}
 

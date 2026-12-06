@@ -6,9 +6,12 @@
 /*
     by gon_iss (c) 2024 - 2026
 
-    Track id = record number in the game's audio bank (TrakLkup.dat), as reported by the game.
-    A bank starts with ids and jingles, then songs; DJ links lay over the previous song,
-    so ids between two songs belong to the earlier one. Titles matched by ear.
+    Songs of the stock radio stations. A track id is a record number of the game's audio bank
+    (audio/CONFIG/TrakLkup.dat); it is the id the game reports for the track it is streaming.
+
+    A station bank starts with station ids and jingles, then go the songs. A DJ link is a separate
+    track laid over the previous song's music, so every id between two songs belongs to the earlier
+    song. Titles were matched to ids by listening to every track.
 */
 
 struct SAStationTracks
@@ -197,14 +200,17 @@ static class MusicTracksNames_SA
             { 1809, { "James Brown", "The Payback" } },
             { 1814, { "Harlem Underground Band", "Smokin' Cheeba Cheeba" } },
         } },
-        { 11, 1821, 1921, { // WCTR: a talk station, no songs
+        { 11, 1821, 1921, { // a talk station: no songs // WCTR
         } },
     };
 
 public:
 
-    // station-scoped lookup: at a retune the engine already names the new station while
-    // still streaming the old one, so another station's track must never match
+    // Artist and title of the song a track id belongs to, looked up in the songs of one
+    // station only. A track streamed by another station is never that station's song, even
+    // for the moment at a retune when the audio engine already names the new station but
+    // still streams the old one. False for other stations' tracks, station ids and jingles
+    // before the first song, unknown ids.
     static bool GetStationSongByTrackId(int stationId, int trackId, std::string& artist, std::string& title) {
 
         for (const SAStationTracks& station : Stations) {
