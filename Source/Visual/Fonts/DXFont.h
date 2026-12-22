@@ -17,7 +17,7 @@
 using namespace plugin;
 
 class DXFont {
-    void DrawOutline(float outlinePx, RECT rect, D3DCOLOR color, const char* text) {
+    void DrawOutline(float outlinePx, RECT rect, D3DCOLOR color, const char* text, UINT format = DT_CENTER) {
         float outline_x[] = {
             outlinePx,
             -outlinePx,
@@ -43,7 +43,7 @@ class DXFont {
         for (int i = 0; i < 8; i++) {
             RECT outlineRect = rect;
             OffsetRect(&outlineRect, outline_x[i], outline_y[i]);
-            m_pD3DXFont->DrawTextA(NULL, text, -1, &outlineRect, DT_CENTER, color);
+            m_pD3DXFont->DrawTextA(NULL, text, -1, &outlineRect, format, color);
         }
     }
 
@@ -127,6 +127,15 @@ public:
             if (outline) DrawOutline(outlinePx, centeredRect, outlineColor, text);
             m_pD3DXFont->DrawTextA(NULL, text, -1, &centeredRect, DT_TOP, textColor);
         }
+    }
+
+    // text drawn inside a ready rect with the outline offsetting the same way
+    // (right-aligned hint plate lines)
+    void DrawInRect(const char* text, const RECT& rect, D3DCOLOR outlineColor, D3DCOLOR textColor, UINT format = DT_RIGHT, bool outline = true, float outlinePx = 2) {
+        if (!m_pD3DXFont) return;
+        RECT r = rect;
+        if (outline) DrawOutline(outlinePx, r, outlineColor, text, format);
+        m_pD3DXFont->DrawTextA(NULL, text, -1, &r, format, textColor);
     }
 
     static std::string FitTextWithEllipsis(ID3DXFont* font, const std::string& text, float maxWidth) {

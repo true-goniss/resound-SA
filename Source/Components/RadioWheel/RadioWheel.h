@@ -13,6 +13,8 @@
 #include "../../Sound/Radio/RadioStation.h"
 #include "../../Sound/InterfaceSounds.h"
 #include "../../Visual/RadioIcons.h"
+#include "../../Visual/HintVisual.h"
+#include "../../Settings/ResoundConfig.h"
 #include "../../Utils/Utils.h"
 #include "../../Utils/Mouse.h"
 #include "../../Utils/Timer.h"
@@ -128,6 +130,10 @@ public:
 
 		// when the wheel label was last recomputed for the sector being dwelled on
 		unsigned int lastLabelRefreshMs = 0;
+
+		// the color preset name shown under the ring after a switch_color press
+		std::string presetLabel;
+		unsigned int presetLabelUntilMs = 0;
 
 	using SelectionHandler = std::function<void(const RadioWheelItem& item)>;
 
@@ -292,6 +298,11 @@ public:
 	// selection back to the station it confirmed half a second ago.
 	bool IsShowing() const { return state_.isShowing; }
 
+	void ShowPresetLabel(const std::string& name) {
+		presetLabel = name;
+		presetLabelUntilMs = CurrentTime() + 1500;
+	}
+
 	void Show(int CurrentRadioId) {
 		if (!state_.isShowing) {
 			HandleShowing(CurrentRadioId);
@@ -356,14 +367,19 @@ public:
 			// Selector
 			if (isSelected && RadioIcons::radio_selector && RadioIcons::radio_selector->m_pTexture) {
 				const float selectorSize = iconSize + 10;
+				const ResoundConfig::ColorPreset& selectorColor = ResoundConfig::WheelSelectorColor();
 				RadioIcons::radio_selector->Draw(
 					iconX - selectorSize / 2,
 					iconY - selectorSize / 2,
 					selectorSize, selectorSize,
-					CRGBA(255, 133, 85, 255)
+					CRGBA(selectorColor.r, selectorColor.g, selectorColor.b, selectorColor.a)
 				);
 			}
 		}
+
+		// the color preset name under the ring, right after a switch_color press
+		if (CurrentTime() < presetLabelUntilMs)
+			HintVisual::DrawCenteredLabel(presetLabel, (int)(centerY + radius + iconSize * 0.5f));
 
 		// drawn after the icons so the label sits on top; position from the wheel geometry:
 		// a fixed offset lands on the icons of the compact wheel

@@ -14,6 +14,8 @@
 #include "Visual/Fonts/DXFont.h"
 #include "Utils/Compatibility.h";
 #include "Visual/Fonts/Fonts.h"
+#include "Settings/ResoundConfig.h"
+#include "Visual/HintVisual.h"
 #include "CassettePlayer.h"
 #include "RadioSystem.h"
 
@@ -46,7 +48,11 @@ public:
                 for (const char* folder : { "resound\\radio", "resound\\radio_adverts", "resound\\radio_news", "resound\\music" })
                     Utils::EnsureDirectoryExistsRelative(folder);
 
+                ResoundConfig::Load();
+
                 CassettePlayer::Initialize();
+                HintVisual::Initialize();
+
                 ResoundAudioEngine::Initialize();
                 GamePausedWatcher::Initialize();
                 RadioSystem::Initialize();

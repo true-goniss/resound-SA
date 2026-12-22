@@ -7,6 +7,8 @@
 
 #include "Utils/Utils.h"
 #include "Utils/GamePausedWatcher.h"
+#include "Utils/Keys.h"
+#include "../../Settings/ResoundConfig.h"
 
 #include "Sound/SoundPlayer.h"
 #include "Sound/InterfaceSounds.h"
@@ -114,12 +116,12 @@ protected:
             if (isGamePausedNow)
                 continue;
 
-            if (KeyPressed(VK_INSERT) && Utils::timePassedEnough(timeLastKeypress, 300)) {
+            if (ResoundConfig::cassette.prev.HeldAsync() && Utils::timePassedEnough(timeLastKeypress, 300)) {
                 timeLastKeypress = CurrentTime();
                 PlayPreviousTrack();
             }
 
-            if ((KeyPressed(VK_END) && Utils::timePassedEnough(timeLastKeypress, 1200))) {
+            if ((ResoundConfig::cassette.play.HeldAsync() && Utils::timePassedEnough(timeLastKeypress, 1200))) {
                 timeLastKeypress = CurrentTime();
 
                 if (!soundPlayer->hasPlayedAnyTrack()) {
@@ -137,7 +139,7 @@ protected:
                 }
             }
 
-            if (KeyPressed(VK_NEXT) && Utils::timePassedEnough(timeLastKeypress, 1200)) {
+            if (ResoundConfig::cassette.ff.HeldAsync() && Utils::timePassedEnough(timeLastKeypress, 1200)) {
     
                 SetTrackSpeedFastFwd();
                 fastFwdPressed = true;
@@ -151,7 +153,7 @@ protected:
                 fastFwdPressed = false;
             }
 
-            if (KeyPressed(VK_DELETE) && CurrentTime() > (timeLastKeypress + 300)) {
+            if (ResoundConfig::cassette.rewind.HeldAsync() && CurrentTime() > (timeLastKeypress + 300)) {
 
                 CassetteInterfaceTextures::textureCurrent = "rewind";
                 
@@ -183,7 +185,7 @@ protected:
                 }
             }
 
-            if (KeyPressed(VK_PRIOR) && CurrentTime() > (timeLastKeypress + 300)) {
+            if (ResoundConfig::cassette.next.HeldAsync() && CurrentTime() > (timeLastKeypress + 300)) {
                 timeLastKeypress = CurrentTime();
                 PauseTrack(false);
                 PlayNewTrack();

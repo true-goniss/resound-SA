@@ -5,6 +5,10 @@
 
 #include "Utils/Compatibility.h"
 #include "Utils/Keys.h"
+#include "Utils/KeyGesture.h"
+#include "Utils/GamePausedWatcher.h"
+#include "Settings/ResoundConfig.h"
+#include "Visual/HintVisual.h"
 #include "Visual/Fonts/Fonts.h"
 #include "Visual/Textures/CassettePlayer/CassetteTextures.h"
 #include "Visual/Textures/CassettePlayer/CassetteInterfaceTextures.h"
@@ -15,7 +19,7 @@
 
 using namespace plugin;
 
-static class CassettePlayer
+	static class CassettePlayer
 {
     static inline bool initialized = false;
     static inline ShowFromDownAnimation* showFromDownAnimation = new ShowFromDownAnimation();
@@ -26,37 +30,57 @@ static class CassettePlayer
     static inline unsigned int last_show_event_time = CurrentTime();
     static inline bool show_direction = false;
 
+    static inline KeyGesture cassetteGesture;
+
+    // fed by GamePausedWatcher: the after-fade draw pass runs under the pause menu too
+    static inline bool gamePausedNow = false;
+
     static void ProcessShowState() {
 
-        if (Keys::GetKeyJustDown(67)) {
+        DetectLegacyDoubleTap();
 
-
-
-            if (CurrentTime() - last_show_event_time < 800) return;
-
-            if (CurrentTime() - last_show_keypressed < 700) {
-                show_direction = !show_direction;
-                last_show_event_time = CurrentTime();
-
-                showFromDownAnimation->Activate(show_direction);
-
-                Compatibility::SetPrintOffsetX(show_direction, -500);
-            }
-            else
-            {
-                last_show_keypressed = CurrentTime();
-            }
-        }
+        cassetteGesture.Update(ResoundConfig::cassette.show.Held(), CurrentTime());
 
         CPed* playa = FindPlayerPed();
 
-        if (Command<Commands::IS_CHAR_DEAD>(playa) || Command<Commands::HAS_CHAR_BEEN_ARRESTED>(playa)) 
+        if (Command<Commands::IS_CHAR_DEAD>(playa) || Command<Commands::HAS_CHAR_BEEN_ARRESTED>(playa))
         {
             showFromDownAnimTime = 6500;
             Hide();
         }
         else {
             showFromDownAnimTime = 350.0f;
+
+            const bool wantShow = cassetteGesture.ShouldShow();
+            if (wantShow != show_direction) {
+                show_direction = wantShow;
+
+                showFromDownAnimation->Activate(show_direction);
+
+                Compatibility::SetPrintOffsetX(show_direction, -500);
+            }
+        }
+    }
+
+    // legacy double tap points at new binding; mode double retains old behavior, no hint
+    static void DetectLegacyDoubleTap() {
+        if (ResoundConfig::cassette.mode == KeyGesture::Mode::DoublePress || !ResoundConfig::general.textHints) return;
+
+        const int plainButton = ResoundConfig::ButtonBinding::ToKeyStateCode(ResoundConfig::cassette.show.button);
+        if (!Keys::GetKeyJustDown(plainButton)) return;
+        // modifier held constitutes the real gesture already
+        if (ResoundConfig::cassette.show.modifier
+            && Keys::GetKeyDown(ResoundConfig::ButtonBinding::ToKeyStateCode(ResoundConfig::cassette.show.modifier))) return;
+
+        unsigned int now = CurrentTime();
+        if (now - last_show_event_time < 800) return;
+
+        if (now - last_show_keypressed < (unsigned int)ResoundConfig::cassette.doubleInterval) {
+            last_show_event_time = now;
+            HintVisual::Show("A double press no longer opens the cassette player. Open or close it with " + ResoundConfig::cassette.show.Name());
+        }
+        else {
+            last_show_keypressed = now;
         }
     }
 
@@ -103,6 +127,12 @@ static class CassettePlayer
         if (initialized) return;
         initialized = true;
 
+        cassetteGesture.Configure(ResoundConfig::cassette.mode, ResoundConfig::cassette.doubleInterval, ResoundConfig::general.intervalLongPress);
+
+        GamePausedWatcher::AddHandler([](GamePausedWatcher::EventType eventType) {
+            gamePausedNow = (eventType == GamePausedWatcher::EventType::Paused);
+        });
+
         cassPlayerMus->soundPlayer->setOnNewTrackPlayed(
             [](const std::string& musicfile) {
 
@@ -113,14 +143,19 @@ static class CassettePlayer
             }
         );
 
-        Events::drawingEvent += [] {
+        // after-fade: the game's bottom HUD text draws later and would print over the panel
+        Events::drawAfterFadeEvent += [] {
 
-            
+            if (gamePausedNow) return;
+
             bool isRewindNow = cassPlayerMus->soundPlayer->isRewindNow;
 
             float playbackSpeed = isRewindNow ? cassPlayerMus->soundPlayer->rewindSpeed : cassPlayerMus->soundPlayer->playbackSpeed;
 
             DrawTextures(cassPlayerMus->soundPlayer->percentPlayback(), playbackSpeed, isRewindNow, IsNowActive(), showFromDownAnimation->GetValue(showFromDownAnimTime));
+
+            // the hint plate reads this flag on its own pass (registered after ours)
+            HintVisual::panelOnScreen = IsPanelOnScreen();
 
             if (TrackInfoVisual::opacityAnimationText->isAnimationNow)
             {
@@ -150,6 +185,9 @@ static class CassettePlayer
     }
 
     static void Hide() {
+        // External hide must reset the gesture latch; otherwise the panel pops back
+        cassetteGesture.Reset();
+
         if (!showFromDownAnimation->isAnimationNow) {
 
             showFromDownAnimation->Activate(false);
@@ -162,6 +200,11 @@ static class CassettePlayer
 
         bool isActive = cassPlayerMus->soundPlayer->isRewindNow || cassPlayerMus->soundPlayer->getTrackState() == 1;
         return isActive;
+    }
+
+    // IsPanelOnScreen reports if the panel is above its bottom resting place: sliding in, shown, or sliding out.
+    static bool IsPanelOnScreen() {
+        return showFromDownAnimation->GetValue((int)showFromDownAnimTime) > 1.0f;
     }
 
     static void PauseMusic() {

@@ -30,18 +30,43 @@ Put the:
 - adverts into resound/radio_adverts
 - news into resound/radio_news
 
-Use the mouse wheel or RadioWheel [press tab] to switch between the radio stations
+Hold TAB to open the radio wheel and move the mouse to browse. `X` turns the radio off
+(the custom stations too, like GTA V); a scroll or a wheel pick brings it back. While the
+wheel is open, `X` cycles the selector color through the `[COLORS]` presets - add your own
+lines, `name = R,G,B` or `R,G,B,A`.
+
+Scrolling the mouse wheel also switches stations while the wheel is closed
+(`button_scroll_up`/`button_scroll_down`).
 
 The stock stations show the artist and the track that is on the air. The title appears once the station has started.
 
+The first wheel openings show short hints; `text_hints = 0` in `[GENERAL]` turns them off.
+
 ### Cassette Player
 - Put your music into resound/music
-- double click 'C': show/hide
+- Space+C: show/hide (`button_show` in `[CASSETTE]`, mode-configurable like the wheel; the
+  legacy double click 'C' now only shows a hint pointing at Space+C, and `mode = double`
+  brings the old behavior back)
 - End: play/pause
 - PageDown: fast forward
 - Delete: rewind
 - PageUp: next track
 - Insert: previous track
+
+### Settings
+`resound_SA.ini` location: Created next to the .asi on first run; contains all control remapping.
+
+Configuration mapping:
+*   `button_*`: Defines input as a decimal code or modifier+button combo (`162+9 = Ctrl+TAB`).
+*   Keyboard codes (Windows VK): `9=TAB`, `67=C`, `162=LCtrl`.
+*   Mouse codes (`2000 + n`): `2001=LMB`, `2002=MMB`, `2003=RMB`, `2004/2005` (wheel up/down; scroll buttons only), `2006/2007` (side buttons).
+*   `interval_*`: Defines milliseconds; defaults are in `[GENERAL]` and can be overridden by a feature section.
+*   Wheel open gestures: `mode = hold | press | double | long` in `[WHEEL]` - hold (default) keeps the wheel open while the button is held.
+
+Persistence:
+*   Edit and restart the game; the mod writes back wheel color choice and hint counter.
+
+A pure-mouse setup works too: `button_open_wheel = 2003` keeps the wheel open while RMB is held.
 
 ## Building
 - GTA San Andreas 1.0 US

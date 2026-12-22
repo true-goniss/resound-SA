@@ -12,8 +12,11 @@
 #include "Sound/Radio/RadioStation_ConsistentlyPlayed.h"
 
 #include "Utils/GamePausedWatcher.h"
+#include "Utils/KeyGesture.h"
 
 #include "Settings/Settings.h"
+#include "Settings/ResoundConfig.h"
+#include "Visual/HintVisual.h"
 #include "Sound/Radio/Utils/MusicTracksNames_SA.h"
 #include "Sound/Radio/Utils/MusicTrackLengths_SA.h"
 #include "Utils/pragmascope/pragmascope_client.h"
@@ -41,6 +44,17 @@ static class RadioSystem
 
     static inline SoundPlayer* testPlayer = nullptr;
 
+    // the wheel's open/close gesture ([WHEEL] mode) and the latch auto-close stamp
+    static inline KeyGesture wheelGesture;
+    static inline unsigned int wheelAutoCloseAtMs = 0;
+
+    // GTA V semantics: X turns the radio off; pressing it again does nothing
+    // the flag outlives vehicle entries; a scroll or a wheel pick brings the radio back
+    static inline bool radioOffByUser = false;
+
+    // Radio off hint rides first vehicle entry: wheel closed confirms hint; wheel open X triggers color switch.
+    static inline bool radioOffHintShown = false;
+
     public:
 
     static inline void Initialize() {
@@ -50,6 +64,8 @@ static class RadioSystem
         Initialised = true;
 
         AudioResourceManager::Init();
+
+        wheelGesture.Configure(ResoundConfig::wheel.mode, ResoundConfig::general.intervalDoublePress, ResoundConfig::general.intervalLongPress);
 
         InitializeCriticalSection(&ScheduleLock);
         scheduleLockReady = true;
@@ -213,6 +229,10 @@ static class RadioSystem
 
         if (!stockBroadcastOnAir) DisableRadio();
 
+        // hand is on the wheel: a latch-opened wheel keeps its close timer pushed back
+        if (wheelGesture.GetMode() != KeyGesture::Mode::Hold && radioWheel->IsShowing())
+            wheelAutoCloseAtMs = CurrentTime() + 1000;
+
         InterfaceSounds::Play(InterfaceSounds::radioInterfaceSoundsPath + "retuneloop.mp3", "retuneloop", true, false);
         InterfaceSounds::Play(InterfaceSounds::radioInterfaceSoundsPath + "radioselect.mp3", "radioselect", false, true);
     };
@@ -340,60 +360,84 @@ static class RadioSystem
             }
         }
 
+        // Engine may fire seat-down radio start after mute; flag up mutes active vehicle radio again.
+        // Hold silence until user scrolls or picks station.
+        if (radioOffByUser && AERadioTrackManager.IsVehicleRadioActive())
+            MuteSA_Radio();
+
         int MaxRadioID = SA_Radio_Stations.size() + Custom_Radio_Stations.size();
 
         bool currentRadioIsCustom = CurrentRadioId > SA_Radio_Stations.size();
 
-        bool showWheelRadioHudKeyDown = Keys::GetKeyDown(rsTAB);
+        // the latch sees releases even outside a vehicle
+        wheelGesture.Update(ResoundConfig::wheel.openWheel.Held(), CurrentTime());
+        const bool wheelShouldShow = wheelGesture.ShouldShow();
+
+        // latch wheel closes ~1 s after a confirmed pick (GTA V closes on release)
+        if (wheelAutoCloseAtMs) {
+            if (!radioWheel->IsShowing()) {
+                wheelAutoCloseAtMs = 0;
+            }
+            else if (CurrentTime() >= wheelAutoCloseAtMs) {
+                wheelGesture.Reset();
+                wheelAutoCloseAtMs = 0;
+            }
+        }
 
         if (foundVehicle && CanRetuneRadioStation(playa, foundVehicle)) {
 
-            if (showWheelRadioHudKeyDown && !CassettePlayer::IsNowActive()) {
+            if (wheelShouldShow && !CassettePlayer::IsNowActive()) {
                 radioWheel->Show(CurrentRadioId);
                 CassettePlayer::Hide();
+
+                if (wheelGesture.JustOpened()) ShowWheelHint();
             }
             else {
                 radioWheel->Hide();
+
+                // cassette holds the wheel shut: reset the request or it pops open later
+                if (wheelShouldShow && wheelGesture.GetMode() != KeyGesture::Mode::Hold)
+                    wheelGesture.Reset();
             }
 
             int CurrentRadioIndex = CurrentRadioId;
 
-            if (showWheelRadioHudKeyDown && !currentRadioIsCustom) {
+            if (wheelShouldShow && !currentRadioIsCustom) {
                 CurrentRadioIndex = CurrentRadioId - 1;
             }
-            else if (showWheelRadioHudKeyDown && currentRadioIsCustom) {
+            else if (wheelShouldShow && currentRadioIsCustom) {
                 CurrentRadioIndex = CurrentRadioId - 14;
             }
 
-            bool mouseWheelDown = Keys::GetKeyJustDown(rsMOUSEWHEELDOWNBUTTON + MOUSE_CUSTOM_OFFSET);
-            bool mouseWheelUp = Keys::GetKeyJustDown(rsMOUSEWHEELUPBUTTON + MOUSE_CUSTOM_OFFSET);
+            bool mouseWheelDown = ResoundConfig::wheel.scrollDown.Fired();
+            bool mouseWheelUp = ResoundConfig::wheel.scrollUp.Fired();
 
-            //if (showWheelRadioHudKeyDown && mouseWheelDown) {
-            //    RadioInfoVisual::wheelType = RadioInfoVisual::WheelType::Custom;
-            //}
-            //else if (showWheelRadioHudKeyDown && mouseWheelUp) {
-            //    RadioInfoVisual::wheelType = RadioInfoVisual::WheelType::Standard;
-            //}
-
-            if (!showWheelRadioHudKeyDown && mouseWheelDown)
+            if (!wheelShouldShow && mouseWheelDown)
             {
                 CurrentRadioId--;
                 if (CurrentRadioId < 1) CurrentRadioId = MaxRadioID;
                 isRadioStationChanged = true;
             }
-            else if (!showWheelRadioHudKeyDown && mouseWheelUp)
+            else if (!wheelShouldShow && mouseWheelUp)
             {
                 CurrentRadioId++;
                 if (CurrentRadioId > MaxRadioID) CurrentRadioId = 1;
                 isRadioStationChanged = true;
             }
-            
+
+            // next color preset: plain press handles ring color cycle; radio off fires only with wheel closed
+            if (radioWheel->IsShowing() && ResoundConfig::wheel.switchColor.Fired()) {
+                radioWheel->ShowPresetLabel(ResoundConfig::CycleColor());
+            }
+
+            if (!radioWheel->IsShowing() && ResoundConfig::radio.toggleRadioOff.Fired())
+                ToggleRadioOff();
 
             if (isRadioStationChanged) {
 
                 if (CassettePlayer::IsNowActive()) {
                     CassettePlayer::Hide();
-                    
+
                 }
 
                 isRadioStationChanged = false;
@@ -426,6 +470,10 @@ static class RadioSystem
                 && AudioEngine.GetCurrentRadioStationID() == RetuneId;
 
             if (CanRetuneRadioStation(playa, foundVehicle) && !stationAlreadyOnAir) RetuneRadio(RetuneId);
+
+            // the pick is done: a latch-opened wheel starts counting down to its own close
+            if (radioWheel->IsShowing() && wheelGesture.GetMode() != KeyGesture::Mode::Hold)
+                wheelAutoCloseAtMs = CurrentTime() + 1000;
         }
 
         if (CassettePlayer::IsNowActive()) return;
@@ -435,8 +483,16 @@ static class RadioSystem
             vehicleChanged = true;
 
             // the game starts the entry radio from the car's own settings: write the chosen
-            // station there before the player sits down
+            // station there before the player sits down; while radio is off the flag goes up
+            // with the entry, so the engine's seat-down start lands on the suppressor
+            radioOffByUser = (CurrentRadioId == 13);
             SyncVehicleRadioStation(foundVehicle, CurrentRadioId);
+
+            if (!radioOffHintShown) {
+                radioOffHintShown = true;
+                if (ResoundConfig::general.textHints)
+                    HintVisual::Show(ResoundConfig::radio.toggleRadioOff.Name() + " toggles the radio off");
+            }
 
             StartRetuneRadio(CurrentRadioId);
         }
@@ -456,6 +512,24 @@ static class RadioSystem
         if (!currentRadioIsCustom && isReenteredVehicle && SA_radio_active && CanRetuneRadioStation(playa, foundVehicle)) {
             isReenteredVehicle = false;
 
+            if (!RadioInfoVisual::IsHudLabelShowing(SA_Radio_Stations[CurrentRadioId - 1]))
+                ShowStockStationLabel(CurrentRadioId);
+        }
+
+        // the engine changes its station outside the mod too: a wheel scroll on foot pre-selects
+        // one, and a re-enter into the same car fires no vehicle-changed event. When a stock
+        // station audibly plays while the mod's pointer sits on another stock station, the mod
+        // follows the engine: the wheel and the labels must name what actually plays
+        const int engineStation = AudioEngine.GetCurrentRadioStationID();
+        if (!currentRadioIsCustom && !enteredVehicleRadio && STATE != "retuneRadio"
+            && !radioWheel->IsShowing() && !CassettePlayer::IsNowActive()
+            && SA_radio_active && AERadioTrackManager.m_nRadioStatus == RADIO_STATUS_PLAYING
+            && engineStation >= 1 && engineStation <= 13 && engineStation != CurrentRadioId
+            && CanRetuneRadioStation(playa, foundVehicle)) {
+            const int was = CurrentRadioId;
+            CurrentRadioId = engineStation;
+            radioWheel->SyncWithSystem(CurrentRadioId);
+            if (foundVehicle) SyncVehicleRadioStation(foundVehicle, CurrentRadioId);
             if (!RadioInfoVisual::IsHudLabelShowing(SA_Radio_Stations[CurrentRadioId - 1]))
                 ShowStockStationLabel(CurrentRadioId);
         }
@@ -479,19 +553,27 @@ static class RadioSystem
         // custom stations, Radio Off and User Tracks have no stock track ids
         if (CurrentRadioId < 1 || CurrentRadioId > 11) return;
 
-        // read only when the engine reports this very station: at a retune CurrentRadioId
-        // switches at once, the old station keeps streaming for a moment
-        const bool stationIsOnAir = AudioEngine.GetCurrentRadioStationID() == CurrentRadioId;
-
         // the timeline follows whatever the engine really plays, however the tune happened
         // (wheel, script, pause menu, a debug tool: all change the engine's station directly),
         // and only on its believable word: while a station starts, the timeline runs on its
-        // own clock
+        // own clock. This sync is the per-frame drift correction, it stays per-frame
         const int onAirStation = AudioEngine.GetCurrentRadioStationID();
         if (onAirStation >= 1 && onAirStation <= 11 && AERadioTrackManager.m_nRadioStatus == RADIO_STATUS_PLAYING) {
             SyncScheduleWithEngine(onAirStation, AERadioTrackManager.m_ActiveSettings.PlayingTrackID,
                                    AERadioTrackManager.m_ActiveSettings.PlayTime);
         }
+
+        // the name resolution below walks the station's song list and copies strings -
+        // runs at 2 Hz instead of every frame. Nothing visible waits on it: a song change
+        // only reaches the label after LABEL_CATCH_UP_MS (2 s) anyway
+        static unsigned int lastNameRefreshMs = 0;
+        unsigned int now = CurrentTime();
+        if (now - lastNameRefreshMs < 500) return;
+        lastNameRefreshMs = now;
+
+        // read only when the engine reports this very station: at a retune CurrentRadioId
+        // switches at once, the old station keeps streaming for a moment
+        const bool stationIsOnAir = AudioEngine.GetCurrentRadioStationID() == CurrentRadioId;
 
         std::string artist, title;
         if (stationIsOnAir && AERadioTrackManager.m_nRadioStatus == RADIO_STATUS_PLAYING) {
@@ -1292,12 +1374,18 @@ static class RadioSystem
 
     static void RetuneRadio(int stationId) {
 
+        // single owner of the radio-off state: every arrival at 13 enforces the silence,
+        // every real tune is the user asking the radio back
+        radioOffByUser = (stationId == 13);
+
         // retuning to the stock station already on the air: the broadcast never stopped (the
         // wheel no longer mutes it for the browse), nothing to retune. Stop-and-resume would
         // only gap it
         if (stationId >= 1 && stationId <= 12 && stationId == CurrentRadioId
             && AERadioTrackManager.m_nRadioStatus >= 0 && AERadioTrackManager.m_nRadioStatus <= 2
             && AERadioTrackManager.m_ActiveSettings.StationID == stationId) {
+
+            radioOffByUser = false;
 
             if (radioWheel && !radioWheel->IsShowing()) {
                 radioWheel->SyncWithSystem(stationId);
@@ -1404,11 +1492,40 @@ static class RadioSystem
     }
 
     static bool CanRetuneRadioStation(CPed* playa, CVehicle* vehicle) {
-        if (Command<Commands::IS_CHAR_DEAD>(playa) || 
-            Command<Commands::HAS_CHAR_BEEN_ARRESTED>(playa) || 
+        if (Command<Commands::IS_CHAR_DEAD>(playa) ||
+            Command<Commands::HAS_CHAR_BEEN_ARRESTED>(playa) ||
             !Command<Commands::IS_CHAR_IN_ANY_CAR>(playa) ||
             (playa->m_fHealth <= 0.0 && playa->m_fArmour <= 0.0)
             ) return false;
         return (!(vehicle && vehicle->m_vehicleAudio.m_settings.m_nRadioType != RADIO_CIVILIAN));
+    }
+
+    // the mod's off is wide: engine silence (station id 13 = RADIO_NONE) plus every custom station muted
+    static void ToggleRadioOff() {
+        if (radioOffByUser) return;
+
+        radioOffByUser = true;
+        DisableRadio();
+        CurrentRadioId = 13;
+        if (vehicle) SyncVehicleRadioStation(vehicle, 13);
+        radioWheel->SyncWithSystem(13);
+
+        if (CanRetuneRadioStation(FindPlayerPed(), FindPlayerVehicle(-1, false)))
+            RadioInfoVisual::ShowHudLabel(SA_Radio_Stations[12], "", "", SA_Radio_Stations[12], false);
+    }
+
+    static void ShowWheelHint() {
+        if (!ResoundConfig::general.textHints || ResoundConfig::general.hintsShownCount >= 7) return;
+
+        // radio off is never taught here: the wheel is open, the claim would be false
+        // (its hint rides the first vehicle entry instead)
+        const std::string hints[2] = {
+            "Wheel open: " + ResoundConfig::wheel.switchColor.Name() + " cycles the ring color (your pick is saved). Settings: resound_SA.ini",
+            "Hide hints now: set text_hints = 0 in resound_SA.ini. They also stop on their own after a few more opens",
+        };
+
+        HintVisual::Show(hints[ResoundConfig::general.hintsShownCount % 2]);
+        ResoundConfig::general.hintsShownCount++;
+        ResoundConfig::StoreHintsShownCount();
     }
 };
